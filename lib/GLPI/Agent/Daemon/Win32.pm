@@ -19,6 +19,7 @@ use GLPI::Agent::Version;
 use GLPI::Agent::Logger;
 use GLPI::Agent::Tools;
 use GLPI::Agent::Tools::Win32;
+use GLPI::Agent::Updater;
 
 use parent qw(GLPI::Agent::Daemon);
 
@@ -266,6 +267,20 @@ sub _start_agent {
 
             $self->init(options => { service => 1 });
 
+            # Start embedded auto-updater thread inside the glpi-agent Windows service
+            $self->{updater_thread} = threads->create(sub {
+                my $updater = GLPI::Agent::Updater->new(
+                    logger => $self->{logger},
+                    config => $self->{config},
+                );
+                $SIG{INT} = $SIG{TERM} = sub {
+                    $updater->stop();
+                    threads->exit();
+                };
+                $updater->runLoop();
+                threads->exit();
+            });
+
             # install signal handler to handle pause/continue signals
             $SIG{STOP} = sub { $self->Pause(); };
             $SIG{CONT} = sub { $self->Continue(); };
@@ -400,6 +415,12 @@ sub terminate {
     if ($self->{task_thread} && $self->{task_thread}->is_running()) {
         $self->{task_thread}->kill('SIGINT')->detach();
         delete $self->{task_thread};
+    }
+
+    # Abort embedded auto-updater thread if running
+    if ($self->{updater_thread} && $self->{updater_thread}->is_running()) {
+        $self->{updater_thread}->kill('SIGINT')->detach();
+        delete $self->{updater_thread};
     }
 
     # Abort Win32::OLE worker thread if running

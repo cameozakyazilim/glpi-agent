@@ -876,14 +876,6 @@ sub _tree2xml {
                 $result .= $ident ."  ". qq[    <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60" />\n];
                 $result .= $ident ."  ". qq[  </ServiceInstall>\n];
                 $result .= $ident ."  ". qq[  <ServiceControl Id="SetupService" Name="$servicename" Start="install" Stop="both" Remove="both" Wait="yes" />\n];
-            } elsif ($file_id eq "f_agentupdater_exe") {
-                my $updaterservice = $self->global->{service_name} . "-updater";
-                $result .= $ident ."  ". qq[  <ServiceInstall Name="$updaterservice" Start="auto"\n];
-                $result .= $ident ."  ". qq[                  ErrorControl="normal" DisplayName="!(loc.UpdaterServiceDisplayName)" Description="!(loc.UpdaterServiceDescription)" Interactive="no"\n];
-                $result .= $ident ."  ". qq[                  Type="ownProcess">\n];
-                $result .= $ident ."  ". qq[    <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60" />\n];
-                $result .= $ident ."  ". qq[  </ServiceInstall>\n];
-                $result .= $ident ."  ". qq[  <ServiceControl Id="SetupUpdaterService" Name="$updaterservice" Start="install" Stop="both" Remove="both" Wait="yes" />\n];
             } elsif ($file_id eq "f_agentmonitor_exe") {
                 my $regpath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
                 # Install GLPI-AgentMonitor only when required
@@ -1019,7 +1011,6 @@ sub _gen_file_id {
   my ($self, $file) = @_;
   my $r;
   $r = "f_agent_exe"  if lc($file) eq 'perl\bin\glpi-agent.exe';
-  $r = "f_agentupdater_exe"  if lc($file) eq 'perl\bin\glpi-agent-updater.exe';
   $r = "f_agentmonitor_exe"  if $file =~ /perl\\bin\\glpi-agentmonitor-x(86|64).exe/i;
   $r = "f_glpiagent"  if lc($file) eq 'glpi-agent.bat';
   return  $r // "f" . $self->{id_counter}++;

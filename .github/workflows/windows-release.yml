@@ -1,4 +1,4 @@
-name: Windows Release & Auto-Updater Build
+name: Windows Release Build
 
 on:
   push:
@@ -59,31 +59,6 @@ jobs:
           echo "create_release=$CREATE_RELEASE" >> "$GITHUB_OUTPUT"
           echo "Resolved tag=$TAG version=$CLEAN_VER prerelease=$PRERELEASE create_release=$CREATE_RELEASE"
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.22'
-
-      - name: Test Auto-Updater Service
-        shell: bash
-        run: |
-          go test -v ./src/cmd/glpi-agent-updater/...
-
-      - name: Build Auto-Updater Service Binary
-        shell: bash
-        run: |
-          mkdir -p "contrib/windows/packaging/tools/${{ matrix.arch }}"
-          GOARCH_VAL="amd64"
-          if [[ "${{ matrix.arch }}" == "x86" ]]; then
-            GOARCH_VAL="386"
-          fi
-          GOOS=windows GOARCH="$GOARCH_VAL" go build \
-            -trimpath \
-            -ldflags "-s -w -X main.buildVersion=${{ steps.meta.outputs.version }} -X main.defaultRepo=${{ github.repository }}" \
-            -o "contrib/windows/packaging/tools/${{ matrix.arch }}/glpi-agent-updater.exe" \
-            ./src/cmd/glpi-agent-updater
-          ls -lh "contrib/windows/packaging/tools/${{ matrix.arch }}/glpi-agent-updater.exe"
-
       - name: Create folders for cached data
         shell: cmd
         run: |
@@ -139,6 +114,10 @@ jobs:
         shell: cmd
         run: perl Makefile.PL
 
+      - name: Run Embedded Auto-Updater Unit Tests
+        shell: cmd
+        run: prove -Ilib t\agent\updater.t
+
       - name: Install Perl::Dist::Strawberry
         if: steps.perl-site-cache.outputs.cache-hit != 'true'
         shell: cmd
@@ -158,18 +137,16 @@ jobs:
         shell: cmd
         run: perl contrib\windows\glpi-agent-packaging.pl --arch ${{ matrix.arch }} --code-signing=no
 
-      - name: Prepare Release Assets & SHA-256 Checksums
+      - name: Generate SHA-256 Checksums
         shell: bash
         run: |
           OUT_DIR="/c/Strawberry-perl-for-GLPI-Agent_build/output"
           VER="${{ steps.meta.outputs.version }}"
           ARCH="${{ matrix.arch }}"
 
-          cp "contrib/windows/packaging/tools/${ARCH}/glpi-agent-updater.exe" "${OUT_DIR}/glpi-agent-updater-${ARCH}.exe"
-
           cd "$OUT_DIR"
           ls -la
-          sha256sum GLPI-Agent-*-${ARCH}.msi GLPI-Agent-*-${ARCH}.zip "glpi-agent-updater-${ARCH}.exe" > "glpi-agent-${VER}.sha256"
+          sha256sum GLPI-Agent-*-${ARCH}.msi GLPI-Agent-*-${ARCH}.zip > "glpi-agent-${VER}.sha256"
           cat "glpi-agent-${VER}.sha256"
 
       - name: Upload Build Artifacts
@@ -180,7 +157,6 @@ jobs:
             C:\Strawberry-perl-for-GLPI-Agent_build\output\*.msi
             C:\Strawberry-perl-for-GLPI-Agent_build\output\*.zip
             C:\Strawberry-perl-for-GLPI-Agent_build\output\*.sha256
-            C:\Strawberry-perl-for-GLPI-Agent_build\output\glpi-agent-updater-*.exe
 
       - name: Publish GitHub Release
         if: steps.meta.outputs.create_release == 'yes'
@@ -196,7 +172,6 @@ jobs:
           MSI_FILE=$(ls "${OUT_DIR}"/GLPI-Agent-*-${ARCH}.msi | head -n 1)
           ZIP_FILE=$(ls "${OUT_DIR}"/GLPI-Agent-*-${ARCH}.zip | head -n 1)
           SHA_FILE="${OUT_DIR}/glpi-agent-${VER}.sha256"
-          UPDATER_FILE="${OUT_DIR}/glpi-agent-updater-${ARCH}.exe"
 
           PRERELEASE_FLAG=""
           if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
@@ -205,11 +180,11 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; uploading/replacing Windows assets..."
-            gh release upload "$TAG" "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" "$UPDATER_FILE" --clobber
+            gh release upload "$TAG" "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" --clobber
           else
             echo "Creating and publishing GitHub Release $TAG..."
             gh release create "$TAG" \
-              "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" "$UPDATER_FILE" \
+              "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" \
               --title "GLPI Agent ${TAG}" \
               --generate-notes \
               $PRERELEASE_FLAG

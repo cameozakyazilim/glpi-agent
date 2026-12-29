@@ -30,4 +30,3 @@ release-description.md
 .pc
 build/
 appimage-builder-cache/
-contrib/windows/packaging/tools/*/glpi-agent-updater.exe

@@ -3,7 +3,7 @@ package GLPI::Agent::Version;
 use strict;
 use warnings;
 
-our $VERSION = "1.23.0.1";
+our $VERSION = "1.23.1";
 our $PROVIDER = "GLPI";
 our $COMMENTS = [];
 

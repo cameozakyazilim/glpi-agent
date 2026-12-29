@@ -37,8 +37,6 @@
   <!-- custom text for service registration -->
   <String Id="ServiceDisplayName">[%agent_fullname%]</String>
   <String Id="ServiceDescription">[%agent_fullname%] is an inventory agent. It is intended to upload system inventory toward a GLPI server on a regular basis.</String>
-  <String Id="UpdaterServiceDisplayName">[%agent_fullname%] Auto-Updater</String>
-  <String Id="UpdaterServiceDescription">Checks GitHub Releases every 5 minutes and automatically updates [%agent_fullname%] on Windows.</String>
 
   <!-- custom text for target setup dialog -->
   <String Id="TargetSetupDlg_Title">[ProductName] Target Setup</String>
