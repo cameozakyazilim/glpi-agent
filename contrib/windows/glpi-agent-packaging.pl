@@ -50,7 +50,7 @@ if (grep { /^--no-build$/i } @ARGV) {
 my $provider = $GLPI::Agent::Version::PROVIDER;
 my $version = $GLPI::Agent::Version::VERSION;
 my ($versiontag) = $version =~ /^[0-9.]+-(.*)$/;
-my ($major,$minor,$revision) = $version =~ /^(\d+)\.(\d+)\.?(\d+)?/;
+my ($major,$minor,$revision,$build) = $version =~ /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?/;
 $revision = 0 unless defined($revision);
 
 if ($ENV{GITHUB_SHA}) {
@@ -65,11 +65,12 @@ if ($ENV{GITHUB_REF} && $ENV{GITHUB_REF} =~ m|refs/tags/(.+)$|) {
     my $clean_tag = $github_tag;
     $clean_tag =~ s/^v//i;
     $versiontag = '';
-    if ($clean_tag =~ /^(\d+)\.(\d+)(?:\.(\d+))?(?:-(.+))?$/) {
+    if ($clean_tag =~ /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-(.+))?$/) {
         $major = $1;
         $minor = $2;
         $revision = defined($3) ? $3 : 0;
-        $versiontag = defined($4) ? $4 : '';
+        $build = defined($4) ? $4 : undef;
+        $versiontag = defined($5) ? $5 : '';
         $version = $clean_tag;
     } elsif ($revision) {
         $version = $github_tag;
@@ -93,7 +94,7 @@ if ($ENV{GITHUB_REF} && $ENV{GITHUB_REF} =~ m|refs/tags/(.+)$|) {
 sub build_app {
     my ($arch, $notest, $sign, $skip_build) = @_;
 
-    my $package_rev = $ENV{PACKAGE_REVISION} || PACKAGE_REVISION;
+    my $package_rev = $ENV{PACKAGE_REVISION} || (defined($build) ? $build : PACKAGE_REVISION);
 
     my $app = Perl::Dist::GLPI::Agent->new(
         _perl_version   => PERL_VERSION,
@@ -103,7 +104,7 @@ sub build_app {
         _no_test        => $notest,
         agent_version   => $version,
         agent_fullver   => $major.'.'.$minor.'.'.$revision.'.'.$package_rev,
-        agent_vernum    => $major.'.'.$minor.($revision ? '.'.$revision : ''),
+        agent_vernum    => defined($build) ? $major.'.'.$minor.'.'.$revision.'.'.$build : $major.'.'.$minor.($revision ? '.'.$revision : ''),
         agent_vertag    => $versiontag // '',
         agent_fullname  => $provider.' Agent',
         agent_rootdir   => $provider.'-Agent',

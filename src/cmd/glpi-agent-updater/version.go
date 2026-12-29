@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// Version represents a parsed semantic / GLPI-Agent version (e.g. 1.23.1, v1.23-dev, 1.23.0-beta1).
+// Version represents a parsed semantic / GLPI-Agent version (e.g. 1.23.1, 1.23.0.1, v1.23-dev, 1.23.0-beta1).
 type Version struct {
 	Raw        string
 	Major      int
 	Minor      int
 	Patch      int
+	Build      int
 	Prerelease string
 }
 
@@ -55,12 +56,20 @@ func ParseVersion(raw string) (Version, error) {
 			return Version{}, fmt.Errorf("invalid patch version in %q: %w", raw, err)
 		}
 	}
+	build := 0
+	if len(parts) >= 4 {
+		build, err = strconv.Atoi(parts[3])
+		if err != nil || build < 0 {
+			return Version{}, fmt.Errorf("invalid build version in %q: %w", raw, err)
+		}
+	}
 
 	return Version{
 		Raw:        raw,
 		Major:      major,
 		Minor:      minor,
 		Patch:      patch,
+		Build:      build,
 		Prerelease: pre,
 	}, nil
 }
@@ -82,6 +91,12 @@ func (v Version) Compare(other Version) int {
 	}
 	if v.Patch != other.Patch {
 		if v.Patch < other.Patch {
+			return -1
+		}
+		return 1
+	}
+	if v.Build != other.Build {
+		if v.Build < other.Build {
 			return -1
 		}
 		return 1

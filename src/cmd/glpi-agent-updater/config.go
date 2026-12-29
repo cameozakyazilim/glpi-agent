@@ -12,7 +12,7 @@ import (
 
 // Build-time variables overridden via -ldflags.
 var (
-	buildVersion = "1.23-dev"
+	buildVersion = "1.23.0.1"
 	defaultRepo  = "cameozakyazilim/glpi-agent"
 )
 
