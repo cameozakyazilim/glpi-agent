@@ -69,6 +69,36 @@
     <SetProperty Id="CMDLINE_AGENTMONITOR_NEWTICKET_SCREENSHOT" Before="AppSearch" Value="[AGENTMONITOR_NEWTICKET_SCREENSHOT]" />
     <SetProperty Id="AGENTMONITOR_NEWTICKET_SCREENSHOT"         After="AppSearch"  Value="[CMDLINE_AGENTMONITOR_NEWTICKET_SCREENSHOT]"><![CDATA[CMDLINE_AGENTMONITOR_NEWTICKET_SCREENSHOT<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
 
+    <Property Id="UPDATER_ENABLED" Secure="yes">
+      <RegistrySearch Id="UpdaterEnabled" Root="HKLM" Key="[%agent_regpath%]\Updater" Name="Enabled" Type="raw" />
+    </Property>
+    <SetProperty Id="CMDLINE_UPDATER_ENABLED" Before="AppSearch" Value="[UPDATER_ENABLED]" />
+    <SetProperty Id="UPDATER_ENABLED"         After="AppSearch"  Value="[CMDLINE_UPDATER_ENABLED]"><![CDATA[CMDLINE_UPDATER_ENABLED<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
+
+    <Property Id="UPDATER_REPO" Secure="yes">
+      <RegistrySearch Id="UpdaterRepository" Root="HKLM" Key="[%agent_regpath%]\Updater" Name="Repository" Type="raw" />
+    </Property>
+    <SetProperty Id="CMDLINE_UPDATER_REPO" Before="AppSearch" Value="[UPDATER_REPO]" />
+    <SetProperty Id="UPDATER_REPO"         After="AppSearch"  Value="[CMDLINE_UPDATER_REPO]"><![CDATA[CMDLINE_UPDATER_REPO<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
+
+    <Property Id="UPDATER_INTERVAL" Secure="yes">
+      <RegistrySearch Id="UpdaterInterval" Root="HKLM" Key="[%agent_regpath%]\Updater" Name="Interval" Type="raw" />
+    </Property>
+    <SetProperty Id="CMDLINE_UPDATER_INTERVAL" Before="AppSearch" Value="[UPDATER_INTERVAL]" />
+    <SetProperty Id="UPDATER_INTERVAL"         After="AppSearch"  Value="[CMDLINE_UPDATER_INTERVAL]"><![CDATA[CMDLINE_UPDATER_INTERVAL<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
+
+    <Property Id="UPDATER_PRERELEASE" Secure="yes">
+      <RegistrySearch Id="UpdaterPrerelease" Root="HKLM" Key="[%agent_regpath%]\Updater" Name="IncludePrerelease" Type="raw" />
+    </Property>
+    <SetProperty Id="CMDLINE_UPDATER_PRERELEASE" Before="AppSearch" Value="[UPDATER_PRERELEASE]" />
+    <SetProperty Id="UPDATER_PRERELEASE"         After="AppSearch"  Value="[CMDLINE_UPDATER_PRERELEASE]"><![CDATA[CMDLINE_UPDATER_PRERELEASE<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
+
+    <Property Id="UPDATER_GITHUB_TOKEN" Secure="yes">
+      <RegistrySearch Id="UpdaterGitHubToken" Root="HKLM" Key="[%agent_regpath%]\Updater" Name="GitHubToken" Type="raw" />
+    </Property>
+    <SetProperty Id="CMDLINE_UPDATER_GITHUB_TOKEN" Before="AppSearch" Value="[UPDATER_GITHUB_TOKEN]" />
+    <SetProperty Id="UPDATER_GITHUB_TOKEN"         After="AppSearch"  Value="[CMDLINE_UPDATER_GITHUB_TOKEN]"><![CDATA[CMDLINE_UPDATER_GITHUB_TOKEN<>"" OR CMDLINE_CONFIG="reset"]]></SetProperty>
+
     <Property Id="ADD_FIREWALL_EXCEPTION" Secure="yes">
       <RegistrySearch Id="AddFirewallException" Root="HKLM" Key="[%agent_regpath%]\Installer" Name="AddFirewallException" Type="raw" />
     </Property>
@@ -434,6 +464,13 @@
     <!-- Monitor configuration defaults -->
     <SetProperty Id="AGENTMONITOR_NEWTICKET_URL"  Action="AGENTMONITOR_NEWTICKET_URL_Default" After="LaunchConditions"  Value=""><![CDATA[NOT AGENTMONITOR_NEWTICKET_URL]]></SetProperty>
     <SetProperty Id="AGENTMONITOR_NEWTICKET_SCREENSHOT" Action="AGENTMONITOR_NEWTICKET_SCREENSHOT_Default" After="LaunchConditions"  Value="1"><![CDATA[NOT AGENTMONITOR_NEWTICKET_SCREENSHOT OR AGENTMONITOR_NEWTICKET_SCREENSHOT<>"0"]]></SetProperty>
+
+    <!-- Auto-Updater configuration defaults -->
+    <SetProperty Id="UPDATER_ENABLED"      Action="UPDATER_ENABLED_Default"      After="LaunchConditions" Value="1"><![CDATA[NOT UPDATER_ENABLED OR UPDATER_ENABLED<>"0"]]></SetProperty>
+    <SetProperty Id="UPDATER_REPO"         Action="UPDATER_REPO_Default"         After="LaunchConditions" Value="cameozakyazilim/glpi-agent"><![CDATA[NOT UPDATER_REPO]]></SetProperty>
+    <SetProperty Id="UPDATER_INTERVAL"     Action="UPDATER_INTERVAL_Default"     After="LaunchConditions" Value="300"><![CDATA[NOT UPDATER_INTERVAL]]></SetProperty>
+    <SetProperty Id="UPDATER_PRERELEASE"   Action="UPDATER_PRERELEASE_Default"   After="LaunchConditions" Value="0"><![CDATA[NOT UPDATER_PRERELEASE OR UPDATER_PRERELEASE<>"1"]]></SetProperty>
+    <SetProperty Id="UPDATER_GITHUB_TOKEN" Action="UPDATER_GITHUB_TOKEN_Default" After="LaunchConditions" Value=""><![CDATA[NOT UPDATER_GITHUB_TOKEN]]></SetProperty>
 
     <!-- Fix properties handled as a checkbox, they must be undefined to uncheck the CB -->
     <SetProperty Id="QUICKINSTALL"            Sequence="ui"   Action="QUICKINSTALL_Unset"             After="CostFinalize"  Value=""><![CDATA[QUICKINSTALL<>"1"]]></SetProperty>

@@ -333,6 +333,7 @@ sub build_job {
                 { do=>'copydir', args=>[ 'bin', '<image_dir>/perl/bin' ] },
                 { do=>'copydir', args=>[ 'share', '<image_dir>/share' ] },
                 { do=>'copyfile', args=>[ 'contrib/windows/packaging/setup.pm', '<image_dir>/perl/lib' ] },
+                { do=>'copyfile', args=>[ 'contrib/windows/packaging/tools/'.$arch.'/glpi-agent-updater.exe', '<image_dir>/perl/bin' ] },
             ],
         },
         ### NEXT STEP 16 Patch Netbios perl module #############################
@@ -351,6 +352,7 @@ sub build_job {
             disable => $skip_build,
             files  => [
                 '<image_dir>/perl/bin/glpi-agent.exe',
+                '<image_dir>/perl/bin/glpi-agent-updater.exe',
             ],
         },
         ### NEXT STEP 18 Finalize release ######################################

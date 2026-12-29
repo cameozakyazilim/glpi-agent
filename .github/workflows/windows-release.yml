@@ -1,0 +1,216 @@
+name: Windows Release & Auto-Updater Build
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - '[0-9]*.[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional release tag (leave empty for build-only artifact)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    name: Build & Publish Windows Installer (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [ x64 ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            CREATE_RELEASE="yes"
+          elif [[ -n "${{ inputs.tag_name }}" ]]; then
+            TAG="${{ inputs.tag_name }}"
+            CREATE_RELEASE="yes"
+          else
+            VER=$(perl -Ilib -MGLPI::Agent::Version -e 'print $GLPI::Agent::Version::VERSION' 2>/dev/null || echo "1.23-dev")
+            TAG="${VER%-dev}-git${GITHUB_SHA:0:8}"
+            CREATE_RELEASE="no"
+          fi
+
+          CLEAN_VER="${TAG#v}"
+          CLEAN_VER="${CLEAN_VER#V}"
+
+          if [[ "$CLEAN_VER" == *-* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "create_release=$CREATE_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=$TAG version=$CLEAN_VER prerelease=$PRERELEASE create_release=$CREATE_RELEASE"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Test Auto-Updater Service
+        shell: bash
+        run: |
+          go test -v ./src/cmd/glpi-agent-updater/...
+
+      - name: Build Auto-Updater Service Binary
+        shell: bash
+        run: |
+          mkdir -p "contrib/windows/packaging/tools/${{ matrix.arch }}"
+          GOARCH_VAL="amd64"
+          if [[ "${{ matrix.arch }}" == "x86" ]]; then
+            GOARCH_VAL="386"
+          fi
+          GOOS=windows GOARCH="$GOARCH_VAL" go build \
+            -trimpath \
+            -ldflags "-s -w -X main.buildVersion=${{ steps.meta.outputs.version }} -X main.defaultRepo=${{ github.repository }}" \
+            -o "contrib/windows/packaging/tools/${{ matrix.arch }}/glpi-agent-updater.exe" \
+            ./src/cmd/glpi-agent-updater
+          ls -lh "contrib/windows/packaging/tools/${{ matrix.arch }}/glpi-agent-updater.exe"
+
+      - name: Create folders for cached data
+        shell: cmd
+        run: |
+          mkdir C:\Strawberry-perl-for-GLPI-Agent_build\download
+          mkdir C:\Strawberry-perl-for-GLPI-Agent_build\restore
+
+      - name: Restore points cache
+        uses: actions/cache@v5
+        id: built-perl-cache
+        with:
+          path: C:/Strawberry-perl-for-GLPI-Agent_build/restore
+          key: windows-packaging-perl-cache-${{ matrix.arch }}-${{ hashFiles('contrib\windows\glpi-agent-extlibs-build.pl', 'contrib\windows\glpi-agent-packaging.pl', 'contrib\windows\packaging\*') }}
+
+      - name: Restore ca.dll cache
+        uses: actions/cache@v5
+        id: built-ca-dll-cache
+        with:
+          path: contrib/windows/packaging/tools/ca/ca.dll
+          key: windows-packaging-ca-dll-cache-${{ matrix.arch }}-${{ hashFiles('contrib\windows\glpi-agent-extlibs-build.pl', 'contrib\windows\packaging\ToolchainBuildJob.pm', 'contrib\windows\packaging\CustomCodeSigning.pm', 'contrib\windows\packaging\CustomActionDllBuildJob.pm', 'contrib\windows\packaging\tools\ca\Makefile', 'contrib\windows\packaging\tools\ca\dll\*') }}
+
+      - name: Restore Toolchain cache
+        uses: actions/cache@v5
+        id: built-extlibs-cache
+        if: steps.built-perl-cache.outputs.cache-hit != 'true' || steps.built-ca-dll-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            C:/Strawberry-perl-for-GLPI-Agent_build/download/winlibs*.zip
+            C:/Strawberry-perl-for-GLPI-Agent_build/download/extlibs.zip
+          key: windows-packaging-extlibs-cache-${{ matrix.arch }}-${{ hashFiles('contrib\windows\glpi-agent-extlibs-build.pl', 'contrib\windows\packaging\ToolchainBuildJob.pm', 'contrib\windows\packaging\CustomCodeSigning.pm', 'contrib\windows\packaging\*.patch') }}
+
+      - name: Restore required perl libraries cache
+        uses: actions/cache@v5
+        id: perl-site-cache
+        with:
+          path: |
+            C:\Strawberry\perl\site\lib
+            C:\Strawberry\perl\site\bin
+          key: built-perl-windows-packaging-perl-site-cache-${{ matrix.arch }}-${{ hashFiles('contrib\windows\glpi-agent-extlibs-build.pl', 'contrib\windows\glpi-agent-packaging.pl', 'contrib\windows\packaging\*') }}
+
+      - name: Update Perl environment
+        shell: bash
+        run: |
+          echo 'C:\Strawberry\perl\bin'      >> "$GITHUB_PATH"
+          echo 'C:\Strawberry\perl\site\bin' >> "$GITHUB_PATH"
+          echo 'C:\Strawberry\c\bin'         >> "$GITHUB_PATH"
+
+      - name: Install Module::Install
+        if: steps.perl-site-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: cpan -T Module::Install
+
+      - name: Prepare Makefile
+        shell: cmd
+        run: perl Makefile.PL
+
+      - name: Install Perl::Dist::Strawberry
+        if: steps.perl-site-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: cpanm --notest --verbose https://github.com/g-bougard/Perl-Dist-Strawberry.git
+
+      - name: Build Extlibs with Perl Toolchain
+        if: steps.built-perl-cache.outputs.cache-hit != 'true' && steps.built-extlibs-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: perl contrib\windows\glpi-agent-extlibs-build.pl --arch ${{ matrix.arch }} --code-signing=no
+
+      - name: Build ca.dll with Perl Toolchain
+        if: steps.built-ca-dll-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: perl contrib\windows\glpi-agent-extlibs-build.pl --arch ${{ matrix.arch }} --cadll --code-signing=no
+
+      - name: Build Windows MSI & Portable ZIP Package
+        shell: cmd
+        run: perl contrib\windows\glpi-agent-packaging.pl --arch ${{ matrix.arch }} --code-signing=no
+
+      - name: Prepare Release Assets & SHA-256 Checksums
+        shell: bash
+        run: |
+          OUT_DIR="/c/Strawberry-perl-for-GLPI-Agent_build/output"
+          VER="${{ steps.meta.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+
+          cp "contrib/windows/packaging/tools/${ARCH}/glpi-agent-updater.exe" "${OUT_DIR}/glpi-agent-updater-${ARCH}.exe"
+
+          cd "$OUT_DIR"
+          ls -la
+          sha256sum GLPI-Agent-*-${ARCH}.msi GLPI-Agent-*-${ARCH}.zip "glpi-agent-updater-${ARCH}.exe" > "glpi-agent-${VER}.sha256"
+          cat "glpi-agent-${VER}.sha256"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Windows-Release-${{ matrix.arch }}
+          path: |
+            C:\Strawberry-perl-for-GLPI-Agent_build\output\*.msi
+            C:\Strawberry-perl-for-GLPI-Agent_build\output\*.zip
+            C:\Strawberry-perl-for-GLPI-Agent_build\output\*.sha256
+            C:\Strawberry-perl-for-GLPI-Agent_build\output\glpi-agent-updater-*.exe
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.create_release == 'yes'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OUT_DIR="/c/Strawberry-perl-for-GLPI-Agent_build/output"
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+
+          MSI_FILE=$(ls "${OUT_DIR}"/GLPI-Agent-*-${ARCH}.msi | head -n 1)
+          ZIP_FILE=$(ls "${OUT_DIR}"/GLPI-Agent-*-${ARCH}.zip | head -n 1)
+          SHA_FILE="${OUT_DIR}/glpi-agent-${VER}.sha256"
+          UPDATER_FILE="${OUT_DIR}/glpi-agent-updater-${ARCH}.exe"
+
+          PRERELEASE_FLAG=""
+          if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading/replacing Windows assets..."
+            gh release upload "$TAG" "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" "$UPDATER_FILE" --clobber
+          else
+            echo "Creating and publishing GitHub Release $TAG..."
+            gh release create "$TAG" \
+              "$MSI_FILE" "$ZIP_FILE" "$SHA_FILE" "$UPDATER_FILE" \
+              --title "GLPI Agent ${TAG}" \
+              --generate-notes \
+              $PRERELEASE_FLAG
+          fi

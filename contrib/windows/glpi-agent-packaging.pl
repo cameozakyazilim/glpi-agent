@@ -62,8 +62,16 @@ if ($ENV{GITHUB_SHA}) {
 
 if ($ENV{GITHUB_REF} && $ENV{GITHUB_REF} =~ m|refs/tags/(.+)$|) {
     my $github_tag = $1;
+    my $clean_tag = $github_tag;
+    $clean_tag =~ s/^v//i;
     $versiontag = '';
-    if ($revision) {
+    if ($clean_tag =~ /^(\d+)\.(\d+)(?:\.(\d+))?(?:-(.+))?$/) {
+        $major = $1;
+        $minor = $2;
+        $revision = defined($3) ? $3 : 0;
+        $versiontag = defined($4) ? $4 : '';
+        $version = $clean_tag;
+    } elsif ($revision) {
         $version = $github_tag;
         if ($github_tag =~ /^$major\.$minor\.$revision-(.*)$/) {
             $versiontag = $1;
@@ -867,6 +875,14 @@ sub _tree2xml {
                 $result .= $ident ."  ". qq[    <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60" />\n];
                 $result .= $ident ."  ". qq[  </ServiceInstall>\n];
                 $result .= $ident ."  ". qq[  <ServiceControl Id="SetupService" Name="$servicename" Start="install" Stop="both" Remove="both" Wait="yes" />\n];
+            } elsif ($file_id eq "f_agentupdater_exe") {
+                my $updaterservice = $self->global->{service_name} . "-updater";
+                $result .= $ident ."  ". qq[  <ServiceInstall Name="$updaterservice" Start="auto"\n];
+                $result .= $ident ."  ". qq[                  ErrorControl="normal" DisplayName="!(loc.UpdaterServiceDisplayName)" Description="!(loc.UpdaterServiceDescription)" Interactive="no"\n];
+                $result .= $ident ."  ". qq[                  Type="ownProcess">\n];
+                $result .= $ident ."  ". qq[    <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60" />\n];
+                $result .= $ident ."  ". qq[  </ServiceInstall>\n];
+                $result .= $ident ."  ". qq[  <ServiceControl Id="SetupUpdaterService" Name="$updaterservice" Start="install" Stop="both" Remove="both" Wait="yes" />\n];
             } elsif ($file_id eq "f_agentmonitor_exe") {
                 my $regpath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
                 # Install GLPI-AgentMonitor only when required
@@ -970,6 +986,18 @@ sub _tree2xml {
                     $result .= $ident ."  ". qq[    <RegistryValue Name="$key" Type="$option->[0]" Value="[$option->[1]]" />\n];
                 }
                 $result .= $ident ."  ". qq[  </RegistryKey>\n];
+                # Handle Auto-Updater service options
+                $result .= $ident ."  ". qq[  <RegistryKey Root="HKLM" Key="$regpath\\Updater">\n];
+                foreach my ($key, $option) ((
+                    "Enabled"           => [ "string", "UPDATER_ENABLED" ],
+                    "Repository"        => [ "string", "UPDATER_REPO" ],
+                    "Interval"          => [ "string", "UPDATER_INTERVAL" ],
+                    "IncludePrerelease" => [ "string", "UPDATER_PRERELEASE" ],
+                    "GitHubToken"       => [ "string", "UPDATER_GITHUB_TOKEN" ],
+                )) {
+                    $result .= $ident ."  ". qq[    <RegistryValue Name="$key" Type="$option->[0]" Value="[$option->[1]]" />\n];
+                }
+                $result .= $ident ."  ". qq[  </RegistryKey>\n];
             }
             $result .= $ident ."  ". qq[</Component>\n];
         }
@@ -990,6 +1018,7 @@ sub _gen_file_id {
   my ($self, $file) = @_;
   my $r;
   $r = "f_agent_exe"  if lc($file) eq 'perl\bin\glpi-agent.exe';
+  $r = "f_agentupdater_exe"  if lc($file) eq 'perl\bin\glpi-agent-updater.exe';
   $r = "f_agentmonitor_exe"  if $file =~ /perl\\bin\\glpi-agentmonitor-x(86|64).exe/i;
   $r = "f_glpiagent"  if lc($file) eq 'glpi-agent.bat';
   return  $r // "f" . $self->{id_counter}++;
